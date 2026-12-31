@@ -77,6 +77,8 @@ struct RuleEdit {
   @State showDeleteConfirm: boolean = false;
 
   private storage: LabStorage = new LabStorage();
+  // 正常编辑只更新基础快照，回退到默认配置时仍按原流程重置记录。
+  private resetLogsOnSave: boolean = true;
   private state: LabState = createDefaultState();
 
   aboutToAppear(): void {
@@ -87,7 +89,8 @@ struct RuleEdit {
     try {
       const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
       await this.storage.init(context);
-      const outcome = await this.storage.load();
+      const outcome = await this.storage.load(false);
+      this.resetLogsOnSave = !outcome.restored;
       this.state = outcome.state;
       const stored: string | undefined = AppStorage.get<string>('linklabEditingRuleId');
       const editId: string = stored === undefined ? '' : stored;
@@ -390,7 +393,7 @@ struct RuleEdit {
       } else {
         next.rules.push(draft);
       }
-      const result = await this.storage.save(next);
+      const result = await this.storage.save(next, this.resetLogsOnSave);
       if (result.ok) {
         this.state = next;
         router.back();
@@ -417,7 +420,7 @@ struct RuleEdit {
       }
       next.rules = remaining;
       next.lastSavedAt = Date.now();
-      const result = await this.storage.save(next);
+      const result = await this.storage.save(next, this.resetLogsOnSave);
       if (result.ok) {
         this.state = next;
         router.back();

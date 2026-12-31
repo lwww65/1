@@ -55,7 +55,7 @@ export class LabStorage {
     return this.store !== undefined;
   }
 
-  async load(): Promise<LoadOutcome> {
+  async load(includeLogs: boolean = true): Promise<LoadOutcome> {
     const fallback: LabState = createDefaultState();
     const store: preferences.Preferences | undefined = this.store;
     if (store === undefined) {
@@ -70,6 +70,10 @@ export class LabStorage {
       const base: LabState | null = decodeState(rawBase);
       if (base === null) {
         return { state: fallback, restored: false, notice: '本机存档损坏或版本不兼容，已回退默认配置' };
+      }
+      if (!includeLogs) {
+        base.logs = [];
+        return { state: base, restored: true, notice: '已恢复本机基础配置' };
       }
       const rawIndex: string = await store.get(LOG_INDEX_KEY, '') as string;
       const ids: string[] = splitIds(rawIndex);
@@ -93,7 +97,7 @@ export class LabStorage {
     }
   }
 
-  async save(state: LabState): Promise<SaveResult> {
+  async save(state: LabState, includeLogs: boolean = true): Promise<SaveResult> {
     const store: preferences.Preferences | undefined = this.store;
     if (store === undefined) {
       return { ok: false, message: '本机存储尚未初始化，保存失败' };
@@ -102,6 +106,11 @@ export class LabStorage {
       const baseRaw: string = encodeBaseSnapshot(state);
       if (utf8ByteLength(baseRaw) > PREF_VALUE_GUARD) {
         return { ok: false, message: '规则与设备快照超出单值容量，未保存' };
+      }
+      if (!includeLogs) {
+        await store.put(BASE_KEY, baseRaw);
+        await store.flush();
+        return { ok: true, message: '已保存到本机' };
       }
       const oldIds: string[] = splitIds(await store.get(LOG_INDEX_KEY, '') as string);
       const newIds: string[] = [];
